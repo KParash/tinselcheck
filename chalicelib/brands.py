@@ -41,13 +41,6 @@ BRANDS: dict[str, tuple[str, ...]] = {
     "google": ("google.com", "goo.gl", "g.co"),
 }
 
-# Suffixes made of two labels, so that "shop.co.in" is read as the domain "shop.co.in".
-TWO_LEVEL_SUFFIXES = {
-    "co.in", "net.in", "org.in", "gov.in", "ac.in", "edu.in", "res.in", "firm.in", "gen.in", "ind.in",
-    "co.uk", "org.uk", "ac.uk", "gov.uk",
-    "com.au", "net.au", "org.au",
-    "co.jp", "com.br", "com.cn", "com.sg", "com.my", "co.za", "com.mx",
-}
 
 # Link shorteners hide where a link really goes.
 SHORTENERS = {

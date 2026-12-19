@@ -37,7 +37,7 @@ Phone ──▶ Amazon API Gateway ──────▶ │ scanner · UPI QR r
 Amazon EventBridge Scheduler (daily, 9:00 AM IST) ──▶ forecast Lambda ──▶ DynamoDB (read) ──▶ SNS forecast topic
 ```
 
-Everything is defined in one **AWS SAM** template, [`template.yaml`](template.yaml): two Lambda functions, 11 API routes, two DynamoDB tables, a private encrypted S3 bucket with a lifecycle rule, an SNS topic, a daily schedule, and least-privilege IAM policies. It passes `cfn-lint`.
+Everything is defined in one **AWS SAM** template, [`template.yaml`](template.yaml): two Lambda functions, 11 API routes, two DynamoDB tables, a private encrypted S3 bucket with a lifecycle rule, an SNS topic, a daily schedule, API request throttling, and least-privilege IAM policies. It passes `cfn-lint`.
 
 **AWS Chalice** (AWS's open-source Python serverless framework) is the app framework. Under `chalice local`, with no AWS settings, every AWS feature switches to a local stand-in: alerts and forecast emails go to an on-screen outbox, cards come back inline, and the Listen button uses the browser's own voice. That's how the demo video runs.
 

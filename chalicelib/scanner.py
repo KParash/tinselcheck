@@ -11,16 +11,14 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 
-from .brands import BRANDS, RISKY_TLDS, SHORTENERS, TWO_LEVEL_SUFFIXES
+import tldextract
+
+from .brands import BRANDS, RISKY_TLDS, SHORTENERS
 from .i18n import t
 from .upi import analyse_upi, find_upi_links
 
-try:  # Public Suffix List snapshot bundled with tldextract, used offline only
-    import tldextract
-
-    _EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
-except Exception:  # pragma: no cover - fallback keeps the scanner dependency-free
-    _EXTRACT = None
+# Public Suffix List snapshot bundled with tldextract, used offline only
+_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 
 URL_RE = re.compile(
     r"(?i)\b((?:https?://|www\.)[^\s<>\"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s<>\"']*)?)"
@@ -74,17 +72,8 @@ class LinkReport:
 
 def registrable_domain(host: str) -> str:
     """Return the part of a host name that someone actually registered, e.g. 'amazon.in'."""
-    host = host.lower().strip(".")
-    if _EXTRACT is not None and not re.fullmatch(r"[\d.]+", host):
-        parts = _EXTRACT(host)
-        if parts.domain and parts.suffix:
-            return f"{parts.domain}.{parts.suffix}"
-    labels = [p for p in host.split(".") if p]
-    if len(labels) <= 2:
-        return ".".join(labels)
-    if ".".join(labels[-2:]) in TWO_LEVEL_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+    parts = _EXTRACT(host.lower().strip("."))
+    return f"{parts.domain}.{parts.suffix}" if parts.domain and parts.suffix else parts.domain or host
 
 
 def _levenshtein(a: str, b: str) -> int:
@@ -190,12 +179,8 @@ def risk_from_points(points: float) -> int:
     return int(round(100 / (1 + math.exp(-(points - 3.0) / 1.2)))) if points > 0 else 3
 
 
-def verdict_for(risk: int) -> tuple[str, str]:
-    if risk >= 70:
-        return "scam", "Likely scam"
-    if risk >= 35:
-        return "careful", "Be careful"
-    return "safe", "Looks safe"
+def level_for(risk: int) -> str:
+    return "scam" if risk >= 70 else "careful" if risk >= 35 else "safe"
 
 
 def _localise(params: dict, lang: str) -> dict:
@@ -204,7 +189,7 @@ def _localise(params: dict, lang: str) -> dict:
 
 def render(signals: list[Signal], points: float, lang: str, extra: dict | None = None) -> dict:
     risk = risk_from_points(points)
-    level, _ = verdict_for(risk)
+    level = level_for(risk)
     signals = sorted(signals, key=lambda s: -s.weight)
     result = {
         "risk": risk,

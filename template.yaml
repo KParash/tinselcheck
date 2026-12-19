@@ -16,6 +16,9 @@ Parameters:
     Description: Minute (UTC) to send the daily forecast. The defaults send it at 9:00 AM IST.
 
 Globals:
+  Api:
+    MethodSettings:  # cap request rates so reports, sign-ups and alerts can't be spammed cheaply
+      - {ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40}
   Function:
     Runtime: python3.12
     Timeout: 20

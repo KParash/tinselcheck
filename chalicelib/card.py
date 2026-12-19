@@ -21,7 +21,7 @@ from .i18n import t
 
 FONTS = Path(__file__).parent / "fonts"
 W, H = 1080, 1350
-RED, DARK, INK, MUTED, WHITE = (214, 48, 49), (18, 28, 45), (30, 30, 30), (90, 98, 112), (255, 255, 255)
+RED, DARK, INK, WHITE = (214, 48, 49), (18, 28, 45), (30, 30, 30), (255, 255, 255)
 
 
 def _font(bold: bool, size: int):

@@ -1,6 +1,5 @@
 """The AWS-backed features, tested against moto's local stand-ins for Amazon SNS, S3,
 DynamoDB and Polly, and a botocore Stubber for Amazon Textract."""
-import base64
 import io
 
 import boto3

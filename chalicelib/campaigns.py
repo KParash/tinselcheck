@@ -17,8 +17,6 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Protocol
-
 from .i18n import TEXT
 
 PLAIN_CODES = {code for code, txt in TEXT.items() if "{" not in txt["en"]}
@@ -58,7 +56,7 @@ def minhash(text: str) -> list[int]:
 
 
 def similarity(a: list[int], b: list[int]) -> float:
-    return sum(x == y for x, y in zip(a, b)) / max(1, len(a))
+    return sum(x == y for x, y in zip(a, b, strict=True)) / max(1, len(a))
 
 
 def link_domains(text: str) -> list[str]:
@@ -96,12 +94,6 @@ class Campaign:
         return {"campaign_id": self.campaign_id, "sample": self.sample, "reports": self.reports,
                 "risk": self.risk, "first_seen": self.first_seen, "last_seen": self.last_seen,
                 "top_reasons": self.top_reasons}
-
-
-class Store(Protocol):
-    def all(self) -> list[Campaign]: ...
-    def put(self, c: Campaign) -> None: ...
-    def bump(self, campaign_id: str, now: int) -> int: ...
 
 
 class MemoryStore:
@@ -166,10 +158,10 @@ class DynamoStore:
         return int(resp["Attributes"]["reports"])
 
 
-_STORE: Store | None = None
+_STORE = None
 
 
-def get_store() -> Store:
+def get_store() -> "MemoryStore | DynamoStore":
     global _STORE
     if _STORE is None:
         table = os.environ.get("CAMPAIGNS_TABLE")
@@ -177,13 +169,13 @@ def get_store() -> Store:
     return _STORE
 
 
-def set_store(store: Store) -> None:
+def set_store(store) -> None:
     global _STORE
     _STORE = store
 
 
 # ---------------------------------------------------------------- operations
-def find_match(text: str, store: Store | None = None) -> Campaign | None:
+def find_match(text: str, store: "MemoryStore | DynamoStore | None" = None) -> Campaign | None:
     store = store or get_store()
     sig, domains = minhash(text), set(link_domains(text))
     best, best_score = None, 0.0
@@ -195,7 +187,7 @@ def find_match(text: str, store: Store | None = None) -> Campaign | None:
     return best
 
 
-def report(text: str, analysis: dict, store: Store | None = None, now: int | None = None) -> dict:
+def report(text: str, analysis: dict, store: "MemoryStore | DynamoStore | None" = None, now: int | None = None) -> dict:
     store = store or get_store()
     now = now or int(time.time())
     match = find_match(text, store)
@@ -211,7 +203,7 @@ def report(text: str, analysis: dict, store: Store | None = None, now: int | Non
     return {"campaign_id": c.campaign_id, "reports": 1, "new_campaign": True, "first_seen": now}
 
 
-def trending(store: Store | None = None, days: int = 7, limit: int = 10, now: int | None = None) -> list[dict]:
+def trending(store: "MemoryStore | DynamoStore | None" = None, days: int = 7, limit: int = 10, now: int | None = None) -> list[dict]:
     store = store or get_store()
     now = now or int(time.time())
     recent = [c for c in store.all() if c.last_seen >= now - days * 86400 and (c.risk >= 35 or c.reports >= 3)]

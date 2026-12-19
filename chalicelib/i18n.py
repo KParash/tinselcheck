@@ -164,7 +164,6 @@ TEXT: dict[str, dict[str, str]] = {
         "en": "No common scam signs found. Still, never share an OTP or PIN, and check big offers on the official app.",
         "hi": "धोखे के आम निशान नहीं मिले। फिर भी OTP या PIN कभी न बताएँ, और बड़े ऑफ़र असली ऐप पर ही जाँचें।",
     },
-    "no_signs": {"en": "No scam signs found.", "hi": "धोखे का कोई निशान नहीं मिला।"},
     "unknown_amount": {"en": "any amount you type", "hi": "आप जो भी रकम डालें"},
     # ---- family alerts, cards, forecast ----
     "alert_subject": {"en": "TinselCheck: {name} may be looking at a scam", "hi": "TinselCheck: {name} शायद किसी धोखे वाला मैसेज देख रहे हैं"},
@@ -187,7 +186,6 @@ TEXT: dict[str, dict[str, str]] = {
     },
     "forecast_none": {"en": "No scams were reported in the last 7 days.", "hi": "पिछले 7 दिनों में किसी धोखे की शिकायत नहीं हुई।"},
     "forecast_item": {"en": "{n}. Reported {reports} times: {sample}", "hi": "{n}. {reports} बार शिकायत: {sample}"},
-    "short_brand": {"en": "fake brand website", "hi": "नकली ब्रांड वेबसाइट"},
 }
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import threading
-from functools import lru_cache
+from functools import cache
 
 
 def env(name: str) -> str | None:
@@ -21,7 +21,7 @@ def flag(name: str) -> bool:
     return (env(name) or "").lower() in ("1", "true", "yes")
 
 
-@lru_cache(maxsize=None)
+@cache
 def client(service: str):
     import boto3
 

@@ -15,14 +15,13 @@ from chalice import BadRequestError, Chalice, Response
 
 from chalicelib import campaigns, cloud, family, forecast
 from chalicelib.card import make_card
-from chalicelib.i18n import LANGS
+from chalicelib.i18n import LANGS, t
 from chalicelib.voice import VoiceUnavailable, speak
 from chalicelib.qr import ImageError, analyse_image_b64
 from chalicelib.scanner import analyse
 
 app = Chalice(app_name="tinselcheck")
 app.log.setLevel(logging.INFO)
-app.api.binary_types = []  # images arrive as base64 inside JSON
 
 _UI = (Path(__file__).parent / "chalicelib" / "ui.html").read_text(encoding="utf-8")
 MAX_CHARS = 5000
@@ -89,7 +88,7 @@ def check_image():
     try:
         result = analyse_image_b64(image, _lang(body))
     except ImageError as exc:
-        raise BadRequestError(str(exc))
+        raise BadRequestError(str(exc)) from exc
     if "risk" in result:
         alert = family.maybe_alert(body.get("family_code"), result)
         if alert:
@@ -104,7 +103,7 @@ def create_family():
     try:
         return family.create_circle(body.get("elder_name", ""), body.get("guardian", ""), _lang(body))
     except family.FamilyError as exc:
-        raise BadRequestError(str(exc))
+        raise BadRequestError(str(exc)) from exc
 
 
 @app.route("/card", methods=["POST"], content_types=["application/json"], cors=True)
@@ -137,7 +136,7 @@ def forecast_subscribe():
     try:
         return forecast.subscribe(_body().get("email", ""))
     except ValueError as exc:
-        raise BadRequestError(str(exc))
+        raise BadRequestError(str(exc)) from exc
 
 
 @app.route("/outbox", methods=["GET"])
@@ -162,7 +161,6 @@ def report():
 def trending():
     params = app.current_request.query_params or {}
     lang = params.get("lang", "en") if params.get("lang") in LANGS else "en"
-    from chalicelib.i18n import t
     items = campaigns.trending()
     for item in items:
         item["top_reasons"] = [t(code, lang) for code in item["top_reasons"]]
