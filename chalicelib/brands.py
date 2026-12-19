@@ -7,7 +7,7 @@ apps that people get "festive offer" messages about.
 
 # brand keyword -> registrable domains the brand really uses
 BRANDS: dict[str, tuple[str, ...]] = {
-    "amazon": ("amazon.in", "amazon.com", "amzn.to", "amzn.in", "amazonpay.in"),
+    "amazon": ("amazon.in", "amazon.com", "amzn.to", "amzn.in", "amazonpay.in", "amazonaws.com"),
     "flipkart": ("flipkart.com", "fkrt.it", "fkrt.co"),
     "myntra": ("myntra.com",),
     "meesho": ("meesho.com",),
@@ -36,10 +36,14 @@ BRANDS: dict[str, tuple[str, ...]] = {
     "apple": ("apple.com",),
     "netflix": ("netflix.com",),
     "hotstar": ("hotstar.com",),
-    "whatsapp": ("whatsapp.com", "wa.me"),
-    "instagram": ("instagram.com",),
-    "google": ("google.com", "goo.gl", "g.co"),
+    "whatsapp": ("whatsapp.com", "whatsapp.net", "wa.me"),
+    "instagram": ("instagram.com", "cdninstagram.com"),
+    "google": ("google.com", "goo.gl", "g.co", "googleapis.com", "googleusercontent.com"),
 }
+
+# Brands that are everyday words: match them only as a whole word, so "pineapple.com" and
+# "taxis.in" are not called Apple or Axis Bank.
+WORD_ONLY = {"apple", "axis"}
 
 
 # Link shorteners hide where a link really goes.

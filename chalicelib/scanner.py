@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 import tldextract
 
-from .brands import BRANDS, RISKY_TLDS, SHORTENERS
+from .brands import BRANDS, RISKY_TLDS, SHORTENERS, WORD_ONLY
 from .i18n import t
 from .upi import analyse_upi, find_upi_links
 
@@ -31,7 +31,7 @@ BAIT_WORDS = (
 )
 
 MESSAGE_SIGNALS: list[tuple[str, re.Pattern[str], float]] = [
-    ("asks_secret", re.compile(r"\b(otp|one[- ]time password|upi pin|\bpin\b|cvv|card number|net ?banking password)\b"), 3.0),
+    ("asks_secret", re.compile(r"\b(otp|one[- ]time password|upi pin|\bpin\b(?![\s-]*code)|cvv|card number|net ?banking password)\b"), 3.0),
     ("fake_kyc", re.compile(r"\b(kyc|re-?kyc)\b.*\b(update|expire|block|suspend)|\b(update|complete)\b.*\bkyc\b"), 2.5),
     ("pay_to_receive", re.compile(r"(pay|send|deposit)\s*(only\s*)?(rs\.?|inr|₹)\s*\d+.{0,40}(claim|receive|release|unlock|activate|deliver)"), 3.0),
     ("fee_first", re.compile(r"\b(registration|processing|delivery|customs|handling|activation)\s+(fee|charge)s?\b"), 2.0),
@@ -103,14 +103,15 @@ def _brand_signals(host: str, domain: str) -> list[Signal]:
         return []
     host_l = host.lower()
     words = re.split(r"[.\-_]", host_l)
-    domain_label = domain.split(".")[0]
+    norm = _normalise_label(domain.split(".")[0])
+    norm_words = {_normalise_label(w) for w in words}
     for brand, real_domains in BRANDS.items():
-        if len(brand) < 4 and brand not in words:
-            continue
-        if brand in host_l:
+        word_only = len(brand) < 4 or brand in WORD_ONLY
+        if brand in words if word_only else brand in host_l:
             return [Signal("brand_on_wrong_site", 4.0, "link", {"brand": brand, "real": real_domains[0]})]
-        norm = _normalise_label(domain_label)
-        if len(brand) >= 5 and (norm == brand or _levenshtein(norm, brand) == 1 or brand in norm):
+        if len(brand) < 5:
+            continue
+        if brand in norm_words if word_only else (norm == brand or _levenshtein(norm, brand) == 1 or brand in norm):
             return [Signal("lookalike", 4.0, "link", {"domain": domain, "brand": brand})]
     return []
 

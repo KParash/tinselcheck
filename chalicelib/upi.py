@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 
-from .brands import BRANDS
+from .brands import BRANDS, WORD_ONLY
 
 UPI_RE = re.compile(r"(?i)\bupi://pay\?[^\s<>\"']+")
 
@@ -46,9 +46,9 @@ def find_upi_links(text: str) -> list[str]:
 
 
 def _brand_in(name: str) -> str | None:
-    low = name.lower().replace(" ", "")
+    low, words = name.lower().replace(" ", ""), re.findall(r"\w+", name.lower())
     for brand in BRANDS:
-        if len(brand) >= 4 and brand in low:
+        if brand in words if brand in WORD_ONLY else (len(brand) >= 4 and brand in low):
             return brand
     return None
 

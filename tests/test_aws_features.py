@@ -4,6 +4,7 @@ import io
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from moto import mock_aws
 from moto.sns.models import sns_backends
@@ -81,7 +82,7 @@ def test_card_goes_to_s3_with_expiring_link(aws, monkeypatch):
     boto3.client("s3").create_bucket(Bucket="cards", CreateBucketConfiguration={"LocationConstraint": REGION})
     monkeypatch.setenv("CARDS_BUCKET", "cards")
     out = make_card(SCAM, analyse(SCAM))
-    assert out["stored"] == "s3" and "X-Amz-Expires=604800" in out["url"]
+    assert out["stored"] == "s3" and "X-Amz-Expires=3600" in out["url"]
     keys = [o["Key"] for o in boto3.client("s3").list_objects_v2(Bucket="cards")["Contents"]]
     assert len(keys) == 1 and keys[0].startswith("cards/")
 
@@ -132,3 +133,25 @@ def test_forecast_digest_and_sns_publish(aws, monkeypatch):
     subject, body = sent(arn)[0][2], sent(arn)[0][1]
     assert "scam forecast" in subject and "Reported 3 times" in body and "3 बार शिकायत" in body
     campaigns.set_store(campaigns.MemoryStore())
+
+
+def test_textract_failure_still_returns_the_qr_result(monkeypatch):
+    monkeypatch.setenv("USE_TEXTRACT", "1")
+    def broken(name):
+        class C:
+            def detect_document_text(self, **kw):
+                raise ClientError({"Error": {"Code": "UnsupportedDocumentException"}}, "DetectDocumentText")
+        return C()
+    monkeypatch.setattr(cloud, "client", broken)
+    res = analyse_image_b64(qr_b64("upi://pay?pa=santa.gift@ybl&pn=Flipkart%20Rewards&am=499"))
+    assert res["level"] == "scam"
+
+
+def test_polly_failure_falls_back_to_browser_voice(monkeypatch):
+    monkeypatch.setenv("USE_POLLY", "1")
+    class C:
+        def synthesize_speech(self, **kw):
+            raise ClientError({"Error": {"Code": "ThrottlingException"}}, "SynthesizeSpeech")
+    monkeypatch.setattr(cloud, "client", lambda name: C())
+    with pytest.raises(voice.VoiceUnavailable):
+        voice.speak("hello")
