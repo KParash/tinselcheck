@@ -18,6 +18,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from .i18n import TEXT
+from .scanner import URL_RE
 
 PLAIN_CODES = {code for code, txt in TEXT.items() if "{" not in txt["en"]}
 
@@ -64,16 +65,23 @@ def link_domains(text: str) -> list[str]:
 
 
 def _defang(m: re.Match) -> str:
-    scheme = "hxxps" if m.group(1).lower() == "https" else "hxxp"
-    return f"{scheme}://{m.group(2).replace('.', '[.]')}/…"
+    url, s, e = m.group(0), m.start(), m.end()
+    if "@" in m.string[max(0, s - 1):s] + m.string[e:e + 1]:
+        return url  # part of an email or UPI ID, masked next
+    scheme, sep, rest = url.partition("://")
+    host = re.split(r"[/?#]", rest if sep else url, maxsplit=1)[0]
+    if sep:
+        return f"{'hxxps' if scheme.lower() == 'https' else 'hxxp'}://{host.replace('.', '[.]')}/…"
+    return host.replace(".", "[.]") + ("/…" if len(host) < len(url) else "")
 
 
 def redact(text: str) -> str:
-    """Mask personal details and make links unclickable (e.g. hxxp://bad[.]site/…), so a
-    stored sample, warning card or forecast email can't send anyone to the scam."""
-    s = re.sub(r"(?i)\b(https?)://([^/\s]+)\S*", _defang, text)
+    """Mask personal details and make links unclickable (e.g. hxxp://bad[.]site/…, also
+    bare ones like www.bad[.]site), so a stored sample, warning card or forecast email
+    can't send anyone to the scam."""
+    s = URL_RE.sub(_defang, text)
     s = re.sub(r"[\w.+-]+@[\w.-]+", "[UPI ID or email]", s)
-    s = re.sub(r"\d{4,}", lambda m: "•" * len(m.group(0)), s)
+    s = re.sub(r"\d(?:[\s-]?\d){3,}", lambda m: re.sub(r"\d", "•", m.group(0)), s)  # also "987 654 3210"
     return s[:280]
 
 

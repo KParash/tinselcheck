@@ -2,7 +2,7 @@
 can forward to their family or society WhatsApp group.
 
 The scam's own channel (forwarded messages) is used to spread the warning. On AWS the
-card is saved to Amazon S3 for 7 days and shared with a time-limited link. Under
+card is saved to Amazon S3 for 7 days and shared with a one-hour link. Under
 `chalice local` it comes back inline as a data URL.
 """
 
@@ -92,6 +92,8 @@ def make_card(text: str, analysis: dict, lang: str = "en") -> dict:
         key = f"cards/{uuid.uuid4().hex}.png"
         s3 = cloud.client("s3")
         s3.put_object(Bucket=bucket, Key=key, Body=png, ContentType="image/png")
-        url = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=7 * 86400)
-        return {"url": url, "stored": "s3", "expires_in_days": 7}
+        # Signed with the Lambda role's temporary keys, so the link dies when they do (hours,
+        # not days). An hour is enough to save or forward the picture.
+        url = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=3600)
+        return {"url": url, "stored": "s3", "expires_in_hours": 1}
     return {"url": "data:image/png;base64," + base64.b64encode(png).decode(), "stored": "inline"}

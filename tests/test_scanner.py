@@ -53,3 +53,14 @@ def test_all_examples_are_classified():
     for row in rows:
         flagged = analyse(row["text"])["risk"] >= 35
         assert flagged == (row["label"] == "scam"), row["text"]
+
+
+def test_brand_inside_an_ordinary_word_is_not_flagged():
+    for msg in ("Recipes at pineapple.com", "Your taxis.in ride receipt", "https://storage.googleapis.com/x"):
+        assert analyse(msg)["level"] == "safe", msg
+    assert analyse_link("http://app1e-gift.top").score >= 4  # a real Apple lookalike is still caught
+
+
+def test_postal_pin_code_is_not_a_secret():
+    assert "asks_secret" not in codes(analyse("Please confirm your PIN code for delivery."))
+    assert "asks_secret" in codes(analyse("Share your PIN to receive the refund."))

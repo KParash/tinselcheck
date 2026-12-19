@@ -38,3 +38,11 @@ def test_qr_with_scam_link():
 def test_image_without_qr():
     buf = io.BytesIO(); Image.new("RGB", (300, 300), "white").save(buf, format="PNG")
     assert "error" in analyse_image_b64(base64.b64encode(buf.getvalue()).decode())
+
+
+def test_huge_image_is_refused_before_decoding():
+    import pytest
+    from chalicelib.qr import ImageError
+    buf = io.BytesIO(); Image.new("1", (6000, 6000)).save(buf, format="PNG")  # 36M pixels, tiny file
+    with pytest.raises(ImageError, match="too large"):
+        analyse_image_b64(base64.b64encode(buf.getvalue()).decode())

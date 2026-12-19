@@ -14,6 +14,7 @@ from .scanner import Signal, analyse, analyse_link, render
 from .upi import analyse_upi
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
+MAX_PIXELS = 25_000_000  # a small PNG can hold far more, and decoding it would fill Lambda's memory
 
 
 class ImageError(ValueError):
@@ -27,10 +28,14 @@ def decode_image(data: bytes) -> list[str]:
     except ImportError as exc:  # pragma: no cover
         raise ImageError("QR reading isn't installed on this server.") from exc
     try:
-        img = Image.open(io.BytesIO(data))
-        img.load()
+        img = Image.open(io.BytesIO(data))  # reads only the header, so the size check is cheap
+        too_big = img.width * img.height > MAX_PIXELS
+        if not too_big:
+            img.load()
     except Exception as exc:
         raise ImageError("That file isn't an image I can read. Try a PNG or JPG screenshot.") from exc
+    if too_big:
+        raise ImageError("That image is too large. Try a normal screenshot.")
     img = ImageOps.exif_transpose(img).convert("RGB")
     if max(img.size) > 2400:
         img.thumbnail((2400, 2400))

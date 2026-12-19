@@ -43,3 +43,8 @@ def test_variants_join_one_campaign_in_dynamodb(dynamo_table):
     top = run_reports(store)
     assert [c["reports"] for c in top] == [3, 1]
     assert campaigns.find_match(KYC_2, store).reports == 3
+
+
+def test_redaction_defangs_bare_links_and_spaced_numbers():
+    red = campaigns.redact("Claim at www.sbi-reward.top/claim or call 987 654 3210")
+    assert "www.sbi-reward.top" not in red and "sbi-reward[.]top" in red and "3210" not in red
