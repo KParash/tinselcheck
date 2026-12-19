@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.chalice/deployments/
+.chalice/venv/
+.venv/
+build/
