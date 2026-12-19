@@ -1,8 +1,10 @@
-"""TinselCheck: checks festive messages, links and UPI QR codes for scam signs, and tracks
+"""TinselCheck: checks festive messages, links, screenshots and UPI QR codes for scam signs,
+alerts a family guardian, makes shareable warning cards, reads results aloud, and tracks
 which scam campaigns are spreading.
 
-Local:   chalice local --port 8000         (campaigns kept in memory)
-AWS:     sam build && sam deploy --guided  (AWS Lambda + Amazon API Gateway + Amazon DynamoDB)
+Local:   chalice local --port 8000         (AWS features use local stand-ins)
+AWS:     sam build && sam deploy --guided  (Lambda, API Gateway, DynamoDB, SNS, S3, Polly,
+                                            Textract, EventBridge; see template.yaml)
 """
 
 import json
@@ -11,8 +13,10 @@ from pathlib import Path
 
 from chalice import BadRequestError, Chalice, Response
 
-from chalicelib import campaigns
+from chalicelib import campaigns, cloud, family, forecast
+from chalicelib.card import make_card
 from chalicelib.i18n import LANGS
+from chalicelib.voice import VoiceUnavailable, speak
 from chalicelib.qr import ImageError, analyse_image_b64
 from chalicelib.scanner import analyse
 
@@ -69,6 +73,9 @@ def check():
     if match:
         result["campaign"] = {"campaign_id": match.campaign_id, "reports": match.reports,
                               "first_seen": match.first_seen}
+    alert = family.maybe_alert(body.get("family_code"), result)
+    if alert:
+        result["family_alert"] = alert
     _log("text", result)
     return result
 
@@ -83,8 +90,62 @@ def check_image():
         result = analyse_image_b64(image, _lang(body))
     except ImageError as exc:
         raise BadRequestError(str(exc))
+    if "risk" in result:
+        alert = family.maybe_alert(body.get("family_code"), result)
+        if alert:
+            result["family_alert"] = alert
     _log("image", result)
     return result
+
+
+@app.route("/family", methods=["POST"], content_types=["application/json"], cors=True)
+def create_family():
+    body = _body()
+    try:
+        return family.create_circle(body.get("elder_name", ""), body.get("guardian", ""), _lang(body))
+    except family.FamilyError as exc:
+        raise BadRequestError(str(exc))
+
+
+@app.route("/card", methods=["POST"], content_types=["application/json"], cors=True)
+def card():
+    body = _body()
+    text, lang = _text(body), _lang(body)
+    result = analyse(text, lang)
+    if result["level"] == "safe":
+        raise BadRequestError("This message doesn't look like a scam, so there's no warning card to make.")
+    return make_card(text, result, lang)
+
+
+@app.route("/speak", methods=["POST"], content_types=["application/json"], cors=True)
+def read_aloud():
+    body = _body()
+    try:
+        return speak(_text(body), _lang(body))
+    except VoiceUnavailable as exc:
+        return Response(body={"fallback": "browser", "message": str(exc)}, status_code=501)
+
+
+@app.route("/forecast", methods=["GET"], cors=True)
+def forecast_preview():
+    params = app.current_request.query_params or {}
+    return forecast.build_digest(params.get("lang") if params.get("lang") in LANGS else "en")
+
+
+@app.route("/forecast/subscribe", methods=["POST"], content_types=["application/json"], cors=True)
+def forecast_subscribe():
+    try:
+        return forecast.subscribe(_body().get("email", ""))
+    except ValueError as exc:
+        raise BadRequestError(str(exc))
+
+
+@app.route("/outbox", methods=["GET"])
+def outbox():
+    """Local demo only: shows the alerts and emails that SNS would have sent."""
+    if cloud.env("FAMILIES_TABLE"):
+        return Response(body={"message": "Not available on AWS."}, status_code=404)
+    return {"messages": cloud.OUTBOX.messages[-10:]}
 
 
 @app.route("/report", methods=["POST"], content_types=["application/json"], cors=True)

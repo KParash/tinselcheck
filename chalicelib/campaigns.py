@@ -65,8 +65,15 @@ def link_domains(text: str) -> list[str]:
     return sorted({m.group(1).lower() for m in re.finditer(r"https?://([^/\s?#]+)", text)})
 
 
+def _defang(m: re.Match) -> str:
+    scheme = "hxxps" if m.group(1).lower() == "https" else "hxxp"
+    return f"{scheme}://{m.group(2).replace('.', '[.]')}/…"
+
+
 def redact(text: str) -> str:
-    s = re.sub(r"(https?://[^/\s]+)\S*", r"\1/…", text)
+    """Mask personal details and make links unclickable (e.g. hxxp://bad[.]site/…), so a
+    stored sample, warning card or forecast email can't send anyone to the scam."""
+    s = re.sub(r"(?i)\b(https?)://([^/\s]+)\S*", _defang, text)
     s = re.sub(r"[\w.+-]+@[\w.-]+", "[UPI ID or email]", s)
     s = re.sub(r"\d{4,}", lambda m: "•" * len(m.group(0)), s)
     return s[:280]

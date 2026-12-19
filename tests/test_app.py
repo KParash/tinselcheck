@@ -62,3 +62,25 @@ def test_index_serves_page():
     with Client(app) as c:
         r = c.http.get("/")
         assert r.status_code == 200 and b"TinselCheck" in r.body
+
+
+def test_family_alert_card_voice_and_forecast_locally():
+    from chalicelib import cloud, family
+    family.set_circles(family.MemoryCircles())
+    cloud.OUTBOX.messages.clear()
+    scam = "Congratulations! You are the lucky winner of a Santa gift. Approve the collect request and enter your PIN to receive it."
+    with Client(app) as c:
+        fam = post(c, "/family", {"elder_name": "Maa", "guardian": "riya@example.com"}).json_body
+        res = post(c, "/check", {"text": scam, "family_code": fam["family_code"]}).json_body
+        assert res["family_alert"] == {"sent": True, "guardian": "ri•••@example.com"}
+        outbox = c.http.get("/outbox").json_body["messages"]
+        assert "Maa just checked" in outbox[-1]["body"]
+
+        card = post(c, "/card", {"text": scam, "lang": "hi"}).json_body
+        assert card["url"].startswith("data:image/png;base64,")
+        assert post(c, "/card", {"text": "Your Swiggy order is on the way."}).status_code == 400
+
+        assert post(c, "/speak", {"text": "hello"}).status_code == 501  # page falls back to browser voice
+        assert "subject" in c.http.get("/forecast?lang=hi").json_body
+        assert post(c, "/forecast/subscribe", {"email": "a@example.com"}).json_body["subscribed"] is True
+    family.set_circles(None)

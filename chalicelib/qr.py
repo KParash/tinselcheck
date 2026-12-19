@@ -9,7 +9,8 @@ import base64
 import binascii
 import io
 
-from .scanner import Signal, analyse_link, render
+from .ocr import read_text
+from .scanner import Signal, analyse, analyse_link, render
 from .upi import analyse_upi
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -48,7 +49,32 @@ def analyse_image_b64(image_b64: str, lang: str = "en") -> dict:
         raise ImageError("The image wasn't sent in a form I can read.") from exc
     if len(data) > MAX_IMAGE_BYTES:
         raise ImageError("Please send an image under 4 MB.")
-    return analyse_codes(decode_image(data), lang)
+    codes = decode_image(data)
+    text = read_text(data)  # Amazon Textract, when switched on
+    qr_result = analyse_codes(codes, lang) if codes else None
+    text_result = analyse(text, lang) if text else None
+    if qr_result and text_result:
+        return merge(qr_result, text_result)
+    if text_result:
+        text_result["codes"] = []
+        text_result["screenshot_text"] = True
+        return text_result
+    return analyse_codes(codes, lang)
+
+
+def merge(qr_result: dict, text_result: dict) -> dict:
+    """Combine the QR code's result with the result for the words around it."""
+    main = qr_result if qr_result["risk"] >= text_result["risk"] else text_result
+    seen, reasons = set(), []
+    for r in sorted(qr_result["reasons"] + text_result["reasons"], key=lambda r: -r["weight"]):
+        if r["code"] not in seen:
+            seen.add(r["code"])
+            reasons.append(r)
+    merged = dict(main)
+    merged.update({"reasons": reasons, "codes": qr_result.get("codes", []), "screenshot_text": True,
+                   "upi": qr_result.get("upi", []) + text_result.get("upi", []),
+                   "risk": max(qr_result["risk"], text_result["risk"])})
+    return merged
 
 
 def analyse_codes(codes: list[str], lang: str = "en") -> dict:

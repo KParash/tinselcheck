@@ -166,6 +166,28 @@ TEXT: dict[str, dict[str, str]] = {
     },
     "no_signs": {"en": "No scam signs found.", "hi": "धोखे का कोई निशान नहीं मिला।"},
     "unknown_amount": {"en": "any amount you type", "hi": "आप जो भी रकम डालें"},
+    # ---- family alerts, cards, forecast ----
+    "alert_subject": {"en": "TinselCheck: {name} may be looking at a scam", "hi": "TinselCheck: {name} शायद किसी धोखे वाला मैसेज देख रहे हैं"},
+    "alert_body": {
+        "en": "{name} just checked a message on TinselCheck that looks like a scam (risk {risk}/100). Warning signs: {signs}. Please give them a call before they reply, pay or scan anything. TinselCheck doesn't share the message itself.",
+        "hi": "{name} ने अभी TinselCheck पर एक मैसेज जाँचा जो धोखा लगता है (जोखिम {risk}/100)। निशान: {signs}। कृपया उन्हें फ़ोन करें, इससे पहले कि वे जवाब दें, भुगतान करें या कुछ स्कैन करें। TinselCheck मैसेज खुद साझा नहीं करता।",
+    },
+    "welcome_subject": {"en": "You're now {name}'s TinselCheck guardian", "hi": "अब आप {name} के TinselCheck संरक्षक हैं"},
+    "card_title": {"en": "SCAM ALERT", "hi": "धोखे से सावधान"},
+    "card_sub": {"en": "Checked with TinselCheck · risk {risk}/100", "hi": "TinselCheck से जाँचा गया · जोखिम {risk}/100"},
+    "card_why": {"en": "Why it's a scam", "hi": "यह धोखा क्यों है"},
+    "card_tips": {
+        "en": "Never share an OTP or PIN. A QR code can only send money. Report at sancharsaathi.gov.in or call 1930.",
+        "hi": "OTP या PIN कभी न बताएँ। QR कोड से सिर्फ़ पैसे जाते हैं। sancharsaathi.gov.in पर शिकायत करें या 1930 पर कॉल करें।",
+    },
+    "forecast_subject": {"en": "TinselCheck scam forecast for {date}", "hi": "TinselCheck धोखा पूर्वानुमान, {date}"},
+    "forecast_intro": {
+        "en": "Scams people reported most in the last 7 days. Share this with your family, class or housing society.",
+        "hi": "पिछले 7 दिनों में सबसे ज़्यादा शिकायत किए गए धोखे। इसे अपने परिवार, क्लास या सोसाइटी के साथ साझा करें।",
+    },
+    "forecast_none": {"en": "No scams were reported in the last 7 days.", "hi": "पिछले 7 दिनों में किसी धोखे की शिकायत नहीं हुई।"},
+    "forecast_item": {"en": "{n}. Reported {reports} times: {sample}", "hi": "{n}. {reports} बार शिकायत: {sample}"},
+    "short_brand": {"en": "fake brand website", "hi": "नकली ब्रांड वेबसाइट"},
 }
 
 
@@ -173,3 +195,35 @@ def t(code: str, lang: str = "en", **params) -> str:
     entry = TEXT[code]
     template = entry.get(lang) or entry["en"]
     return template.format(**params)
+
+
+# Short names for warning signs, used in family alerts where space is tight.
+SHORT: dict[str, dict[str, str]] = {
+    "brand_on_wrong_site": {"en": "fake brand website", "hi": "नकली ब्रांड वेबसाइट"},
+    "lookalike": {"en": "lookalike website", "hi": "नकली मिलती-जुलती वेबसाइट"},
+    "asks_secret": {"en": "asks for OTP or PIN", "hi": "OTP या PIN माँगता है"},
+    "fake_kyc": {"en": "fake KYC warning", "hi": "नकली KYC चेतावनी"},
+    "pay_to_receive": {"en": "pay to receive", "hi": "पाने के लिए भुगतान"},
+    "fee_first": {"en": "fee before delivery", "hi": "पहले फ़ीस"},
+    "upi_collect": {"en": "UPI request trick", "hi": "UPI रिक्वेस्ट की चाल"},
+    "you_won": {"en": "fake prize", "hi": "नकली इनाम"},
+    "free_gadget": {"en": "free gadget bait", "hi": "मुफ़्त गैजेट का लालच"},
+    "urgency": {"en": "pressure to act fast", "hi": "जल्दी का दबाव"},
+    "account_threat": {"en": "account block threat", "hi": "खाता बंद होने की धमकी"},
+    "task_job": {"en": "task job offer", "hi": "टास्क जॉब का झाँसा"},
+    "upi_receive_words": {"en": "QR says you'll receive money", "hi": "QR से पैसे मिलने का झूठ"},
+    "upi_brand_name": {"en": "payee pretends to be a company", "hi": "पाने वाला कंपनी होने का दिखावा करता है"},
+    "app_download": {"en": "app download link", "hi": "ऐप डाउनलोड लिंक"},
+    "ip_host": {"en": "suspicious link", "hi": "संदिग्ध लिंक"},
+    "risky_tld": {"en": "suspicious link", "hi": "संदिग्ध लिंक"},
+    "shortener": {"en": "hidden link", "hi": "छिपा हुआ लिंक"},
+}
+
+
+def short_signs(codes: list[str], lang: str = "en", limit: int = 3) -> str:
+    seen: list[str] = []
+    for code in codes:
+        label = SHORT.get(code, {}).get(lang)
+        if label and label not in seen:
+            seen.append(label)
+    return ", ".join(seen[:limit]) or ("suspicious message" if lang == "en" else "संदिग्ध मैसेज")

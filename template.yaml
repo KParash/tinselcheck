@@ -1,15 +1,30 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  TinselCheck - checks festive messages, links and UPI QR codes for scam signs and tracks
-  scam campaigns. AWS Lambda + Amazon API Gateway + Amazon DynamoDB.
+  TinselCheck - checks festive messages, links, screenshots and UPI QR codes for scam signs,
+  alerts family guardians, makes shareable warning cards, reads results aloud, and sends a
+  daily scam forecast. Lambda, API Gateway, DynamoDB, SNS, S3, Polly, Textract, EventBridge.
+
+Parameters:
+  ForecastHourUtc:
+    Type: Number
+    Default: 3
+    Description: Hour (UTC) to send the daily forecast.
+  ForecastMinuteUtc:
+    Type: Number
+    Default: 30
+    Description: Minute (UTC) to send the daily forecast. The defaults send it at 9:00 AM IST.
 
 Globals:
   Function:
     Runtime: python3.12
-    Timeout: 15
+    Timeout: 20
     MemorySize: 512
     Architectures: [x86_64]
+    Environment:
+      Variables:
+        CAMPAIGNS_TABLE: !Ref CampaignsTable
+        FORECAST_TOPIC_ARN: !Ref ForecastTopic
 
 Resources:
   TinselCheckFunction:
@@ -20,33 +35,95 @@ Resources:
       Handler: app.app
       Environment:
         Variables:
-          CAMPAIGNS_TABLE: !Ref CampaignsTable
+          FAMILIES_TABLE: !Ref FamiliesTable
+          CARDS_BUCKET: !Ref CardsBucket
+          USE_POLLY: "1"
+          USE_TEXTRACT: "1"
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref CampaignsTable
+        - DynamoDBCrudPolicy: {TableName: !Ref CampaignsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}
+        - S3CrudPolicy: {BucketName: !Ref CardsBucket}
+        - Statement:
+            - Sid: FamilyTopics
+              Effect: Allow
+              Action: [sns:CreateTopic, sns:Subscribe, sns:Publish]
+              Resource: !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:tinselcheck-family-*"
+            - Sid: ForecastSignUp
+              Effect: Allow
+              Action: [sns:Subscribe]
+              Resource: !Ref ForecastTopic
+            - Sid: ReadAloudAndScreenshots
+              Effect: Allow
+              Action: [polly:SynthesizeSpeech, textract:DetectDocumentText]
+              Resource: "*"
       Events:
-        Page:      {Type: Api, Properties: {Path: /, Method: GET}}
-        Health:    {Type: Api, Properties: {Path: /health, Method: GET}}
-        Check:     {Type: Api, Properties: {Path: /check, Method: POST}}
-        CheckImg:  {Type: Api, Properties: {Path: /check-image, Method: POST}}
-        Report:    {Type: Api, Properties: {Path: /report, Method: POST}}
-        Campaigns: {Type: Api, Properties: {Path: /campaigns, Method: GET}}
+        Page:         {Type: Api, Properties: {Path: /, Method: GET}}
+        Health:       {Type: Api, Properties: {Path: /health, Method: GET}}
+        Check:        {Type: Api, Properties: {Path: /check, Method: POST}}
+        CheckImage:   {Type: Api, Properties: {Path: /check-image, Method: POST}}
+        Report:       {Type: Api, Properties: {Path: /report, Method: POST}}
+        Campaigns:    {Type: Api, Properties: {Path: /campaigns, Method: GET}}
+        Family:       {Type: Api, Properties: {Path: /family, Method: POST}}
+        Card:         {Type: Api, Properties: {Path: /card, Method: POST}}
+        Speak:        {Type: Api, Properties: {Path: /speak, Method: POST}}
+        Forecast:     {Type: Api, Properties: {Path: /forecast, Method: GET}}
+        ForecastSub:  {Type: Api, Properties: {Path: /forecast/subscribe, Method: POST}}
+
+  ForecastFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Sends the daily scam forecast to SNS subscribers
+      CodeUri: .
+      Handler: chalicelib.forecast.handler
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref CampaignsTable}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt ForecastTopic.TopicName}
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Sub "cron(${ForecastMinuteUtc} ${ForecastHourUtc} * * ? *)"
+            Description: Daily TinselCheck scam forecast
 
   CampaignsTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - {AttributeName: campaign_id, AttributeType: S}
-      KeySchema:
-        - {AttributeName: campaign_id, KeyType: HASH}
-      TimeToLiveSpecification:
-        AttributeName: expires_at
-        Enabled: true
+      AttributeDefinitions: [{AttributeName: campaign_id, AttributeType: S}]
+      KeySchema: [{AttributeName: campaign_id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+
+  FamiliesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: family_code, AttributeType: S}]
+      KeySchema: [{AttributeName: family_code, KeyType: HASH}]
+
+  CardsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: DeleteCardsAfterAWeek, Status: Enabled, ExpirationInDays: 7}
+
+  ForecastTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: tinselcheck-forecast
+      DisplayName: TinselCheck
 
 Outputs:
   AppUrl:
     Description: Open this to use TinselCheck
     Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
-  CampaignsTableName:
-    Value: !Ref CampaignsTable
+  ForecastTopicArn:
+    Value: !Ref ForecastTopic

@@ -34,6 +34,9 @@
   .camp { display:flex; justify-content:space-between; gap:12px; }
   .count { font-size:1.6rem; font-weight:700; color:var(--amber); white-space:nowrap; }
   .hidden { display:none; }
+  input { border-radius:10px; border:1px solid var(--line); background:#0b1524; color:var(--ink); padding:10px 12px; font-size:.95rem; min-width:240px; }
+  .alert { color:var(--amber); }
+  .cardimg { max-width:100%; border-radius:12px; margin-top:12px; }
   footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
 </style>
 </head>
@@ -48,6 +51,7 @@
     <button data-tab="text" class="on" data-i18n="tab_text">Message or link</button>
     <button data-tab="qr" data-i18n="tab_qr">QR code or screenshot</button>
     <button data-tab="trend" data-i18n="tab_trend">Scams spreading this week</button>
+    <button data-tab="family" data-i18n="tab_family">Family guardian</button>
   </div>
 
   <section id="tab-text">
@@ -66,15 +70,31 @@
     <div class="row"><button class="primary" id="goimg" data-i18n="check_qr">Check the QR code</button></div>
   </section>
 
-  <section id="tab-trend" class="hidden"><div id="trend"></div></section>
+  <section id="tab-trend" class="hidden"><div id="trend"></div>
+    <div class="card"><strong data-i18n="fc_head">Get the daily scam forecast</strong>
+      <p class="muted" data-i18n="fc_text">Each morning, the scams people reported most this week, in English and Hindi. Good for colleges, offices and housing societies.</p>
+      <div class="row"><input id="fcmail" type="email" placeholder="you@example.com"><button class="primary" id="fcgo" data-i18n="fc_btn">Subscribe</button></div>
+      <p id="fcmsg" class="muted"></p></div>
+  </section>
+
+  <section id="tab-family" class="hidden"><div class="card">
+    <strong data-i18n="fam_head">Let a family member watch your back</strong>
+    <p class="muted" data-i18n="fam_text">If you check something that looks like a scam, your guardian gets a short alert to call you. They never see your messages.</p>
+    <div class="row"><input id="fname" placeholder="Your name, e.g. Maa"><input id="fguard" placeholder="Guardian's email or +91 phone"></div>
+    <div class="row"><button class="primary" id="fgo" data-i18n="fam_btn">Add guardian</button></div>
+    <p id="fmsg" class="muted"></p></div>
+  </section>
 
   <div id="out"></div>
-  <footer data-i18n="foot">Runs on AWS Lambda, Amazon API Gateway and Amazon DynamoDB. Messages and images are checked and not stored. Only reported scams are kept, with numbers and IDs hidden.</footer>
+  <footer data-i18n="foot">Runs on AWS: Lambda, API Gateway, DynamoDB, SNS, S3, Polly, Textract and EventBridge. Messages and images are checked and not stored. Only reported scams are kept, with numbers and IDs hidden.</footer>
 </main>
 <script>
 const L = {
-  en: { report:"Report this scam", reported:"Thanks. Reports so far for this scam: ", seen:"Reported by others: ", times:" times", none:"No scams reported in the last 7 days yet.", reports:"reports", pay_head:"Scanning this pays money OUT:", to:"to", amount:"Amount", any:"any amount" },
+  en: { listen:"🔊 Listen", card:"Make a warning card to share", card_ready:"Save or forward this picture to your family group:", alerted:"Your guardian was alerted: ", fam_saved:"Guardian added. Your family code is ", fam_confirm:" They'll get an email to confirm first.", fc_done:"Subscribed.", fc_confirm:" Check your email to confirm.", report:"Report this scam", reported:"Thanks. Reports so far for this scam: ", seen:"Reported by others: ", times:" times", none:"No scams reported in the last 7 days yet.", reports:"reports", pay_head:"Scanning this pays money OUT:", to:"to", amount:"Amount", any:"any amount" },
   hi: { sub:"क्रिसमस सेल, नए साल का गिफ़्ट या 'आप जीत गए' वाला मैसेज मिला? टैप, भुगतान या स्कैन करने से पहले यहाँ जाँचें।", tab_text:"मैसेज या लिंक", tab_qr:"QR कोड या स्क्रीनशॉट", tab_trend:"इस हफ़्ते फैल रहे धोखे", ph:"जो मैसेज या लिंक मिला है, उसे यहाँ पेस्ट करें...", check:"जाँचें", s0:"उदाहरण: नकली क्रिसमस सेल", s1:"उदाहरण: UPI गिफ़्ट चाल", s2:"उदाहरण: असली ऑर्डर अपडेट", drop:"QR कोड वाली फ़ोटो या स्क्रीनशॉट चुनें। इसे जाँचा जाता है, सहेजा नहीं जाता।", check_qr:"QR कोड जाँचें", foot:"AWS Lambda, Amazon API Gateway और Amazon DynamoDB पर चलता है। मैसेज और फ़ोटो सहेजे नहीं जाते। सिर्फ़ शिकायत किए गए धोखे रखे जाते हैं, नंबर और ID छिपाकर।",
+        tab_family:"परिवार संरक्षक", fc_head:"रोज़ का धोखा पूर्वानुमान पाएँ", fc_text:"हर सुबह, इस हफ़्ते सबसे ज़्यादा शिकायत किए गए धोखे, अंग्रेज़ी और हिंदी में। कॉलेज, दफ़्तर और सोसाइटी के लिए अच्छा।", fc_btn:"सदस्य बनें",
+        fam_head:"परिवार के किसी सदस्य को अपना ध्यान रखने दें", fam_text:"अगर आप कोई धोखे जैसा मैसेज जाँचते हैं, तो आपके संरक्षक को आपको फ़ोन करने का छोटा अलर्ट मिलेगा। वे आपके मैसेज कभी नहीं देखते।", fam_btn:"संरक्षक जोड़ें",
+        listen:"🔊 सुनें", card:"शेयर करने के लिए चेतावनी कार्ड बनाएँ", card_ready:"यह तस्वीर सहेजें या परिवार ग्रुप में भेजें:", alerted:"आपके संरक्षक को अलर्ट भेजा गया: ", fam_saved:"संरक्षक जुड़ गए। आपका परिवार कोड है ", fam_confirm:" पहले उन्हें पुष्टि के लिए ईमेल मिलेगा।", fc_done:"सदस्य बन गए।", fc_confirm:" पुष्टि के लिए अपना ईमेल देखें।",
         report:"इस धोखे की शिकायत करें", reported:"धन्यवाद। इस धोखे की अब तक की शिकायतें: ", seen:"दूसरों ने भी शिकायत की: ", times:" बार", none:"पिछले 7 दिनों में अभी तक कोई शिकायत नहीं।", reports:"शिकायतें", pay_head:"इसे स्कैन करने से पैसे आपके खाते से जाएँगे:", to:"को", amount:"रकम", any:"कोई भी रकम" }
 };
 let lang = "en", lastText = "";
@@ -96,7 +116,7 @@ const $ = id => document.getElementById(id);
 document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { lang = b.dataset.lang; applyLang(); if (lastText) check(); });
 document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
-  ["text","qr","trend"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["text","qr","trend","family"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   $("out").innerHTML = ""; if (b.dataset.tab === "trend") loadTrend();
 });
 document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => { $("text").value = samples[+b.dataset.sample]; check(); });
@@ -112,21 +132,41 @@ function show(d, canReport) {
   const pay = (d.upi || []).map(u => `<div class="pay"><strong>${tr("pay_head")}</strong> ${tr("amount")}: <strong>${u.amount ? "₹" + esc(u.amount) : tr("any")}</strong> ${tr("to")} <strong>${esc(u.payee_name || "")} ${esc(u.payee_vpa)}</strong></div>`).join("");
   const reasons = d.reasons.length ? d.reasons.map(x => `<li>${esc(x.reason)}<span class="tag">${x.where}</span></li>`).join("") : `<li>${esc(d.advice)}</li>`;
   const camp = d.campaign ? `<p class="muted">${tr("seen")}<strong>${d.campaign.reports}</strong>${tr("times")}</p>` : "";
-  const rep = canReport && d.risk >= 35 ? `<div class="row"><button class="ghost" id="rep">${tr("report")}</button></div><p id="repmsg" class="muted"></p>` : "";
+  const alert = d.family_alert && d.family_alert.sent ? `<p class="alert">${tr("alerted")}${esc(d.family_alert.guardian)}</p>` : "";
+  const btns = `<button class="ghost" id="say">${tr("listen")}</button>` + (canReport && d.risk >= 35 ? `<button class="ghost" id="mkcard">${tr("card")}</button><button class="ghost" id="rep">${tr("report")}</button>` : "");
+  const rep = `${alert}<div class="row">${btns}</div><p id="repmsg" class="muted"></p><div id="cardout"></div>`;
   $("out").innerHTML = `<div class="card"><p class="verdict" style="color:${color}">${esc(d.verdict)} · ${d.risk}/100</p>
     <div class="meter"><div class="fill" style="background:${color};width:${d.risk}%"></div></div>
     ${pay}<ul>${reasons}</ul><p class="advice">${esc(d.advice)}</p>${camp}${rep}</div>`;
   if ($("rep")) $("rep").onclick = async () => { const r = await api("report", {text: lastText}); $("repmsg").textContent = tr("reported") + r.reports; $("rep").disabled = true; };
+  if ($("mkcard")) $("mkcard").onclick = async () => { const c = await api("card", {text: lastText, lang}); $("cardout").innerHTML = `<p class="muted">${tr("card_ready")}</p><a href="${esc(c.url)}" download="tinselcheck-warning.png"><img class="cardimg" src="${esc(c.url)}" alt="Warning card"></a>`; };
+  $("say").onclick = () => sayAloud(`${d.verdict}. ${d.reasons.slice(0, 3).map(r => r.reason).join(" ")} ${d.advice}`);
+}
+async function sayAloud(text) {
+  try { const r = await api("speak", {text, lang}); new Audio(r.audio).play(); }
+  catch (e) {  // no Amazon Polly here: use the browser's own voice
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang === "hi" ? "hi-IN" : "en-IN"; speechSynthesis.speak(u);
+  }
 }
 async function check() {
   const text = $("text").value.trim(); if (!text) return; lastText = text;
-  try { show(await api("check", {text, lang}), true); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+  try { show(await api("check", {text, lang, family_code: localStorage.getItem("tinsel_family") || undefined}), true); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 async function checkImage() {
   const f = $("file").files[0]; if (!f) return;
   const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
-  try { show(await api("check-image", {image: b64, lang}), false); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+  try { show(await api("check-image", {image: b64, lang, family_code: localStorage.getItem("tinsel_family") || undefined}), false); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
+$("fgo").onclick = async () => {
+  try { const r = await api("family", {elder_name: $("fname").value, guardian: $("fguard").value, lang});
+    localStorage.setItem("tinsel_family", r.family_code);
+    $("fmsg").textContent = tr("fam_saved") + r.family_code + "." + (r.confirm_needed ? tr("fam_confirm") : ""); }
+  catch (e) { $("fmsg").textContent = e.message; }
+};
+$("fcgo").onclick = async () => {
+  try { const r = await api("forecast/subscribe", {email: $("fcmail").value}); $("fcmsg").textContent = tr("fc_done") + (r.confirm_needed ? tr("fc_confirm") : ""); }
+  catch (e) { $("fcmsg").textContent = e.message; }
+};
 async function loadTrend() {
   try {
     const d = await api("campaigns?lang=" + lang);
