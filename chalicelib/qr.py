@@ -1,0 +1,72 @@
+"""Finds QR codes in a photo or screenshot and checks what each one does.
+
+Images are read in memory and never saved, so people's screenshots stay private.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import io
+
+from .scanner import Signal, analyse_link, render
+from .upi import analyse_upi
+
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+
+
+class ImageError(ValueError):
+    pass
+
+
+def decode_image(data: bytes) -> list[str]:
+    try:
+        import zxingcpp
+        from PIL import Image, ImageOps
+    except ImportError as exc:  # pragma: no cover
+        raise ImageError("QR reading isn't installed on this server.") from exc
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except Exception as exc:
+        raise ImageError("That file isn't an image I can read. Try a PNG or JPG screenshot.") from exc
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    if max(img.size) > 2400:
+        img.thumbnail((2400, 2400))
+    texts = [r.text for r in zxingcpp.read_barcodes(img) if r.text]
+    if not texts:  # second try on a high-contrast greyscale copy
+        texts = [r.text for r in zxingcpp.read_barcodes(ImageOps.autocontrast(img.convert("L"))) if r.text]
+    return list(dict.fromkeys(texts))
+
+
+def analyse_image_b64(image_b64: str, lang: str = "en") -> dict:
+    if "," in image_b64[:100] and image_b64.lstrip().startswith("data:"):
+        image_b64 = image_b64.split(",", 1)[1]
+    try:
+        data = base64.b64decode(image_b64, validate=False)
+    except (binascii.Error, ValueError) as exc:
+        raise ImageError("The image wasn't sent in a form I can read.") from exc
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ImageError("Please send an image under 4 MB.")
+    return analyse_codes(decode_image(data), lang)
+
+
+def analyse_codes(codes: list[str], lang: str = "en") -> dict:
+    if not codes:
+        return {"error": "I couldn't find a QR code in that image. Try a clearer, closer screenshot.", "codes": []}
+    signals: list[Signal] = []
+    worst = 0.0
+    upi, links = [], []
+    for code in codes:
+        if code.lower().startswith("upi://"):
+            rep = analyse_upi(code)
+            upi.append(rep.summary())
+        elif code.lower().startswith(("http://", "https://", "www.")):
+            rep = analyse_link(code)
+            rep.signals.insert(0, Signal("qr_has_link", 0.0, "qr", {"url": code[:120]}))
+            links.append({"url": rep.url, "domain": rep.domain})
+        else:
+            continue
+        signals.extend(rep.signals)
+        worst = max(worst, rep.score)
+    return render(signals, worst, lang, {"codes": codes, "upi": upi, "links": links})

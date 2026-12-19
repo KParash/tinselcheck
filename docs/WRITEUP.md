@@ -1,23 +1,29 @@
-# TinselCheck: check before you tap
+# TinselCheck: check before you tap, pay or scan
 
 **Team:** Frostbyte (solo)
 **Event:** Winter Hacks 2026, Bharat Builds Tour
 
 ## The problem
 
-December is when scam messages peak: "Big Christmas Sale", "New Year lucky draw", "free gift card", "your parcel is on hold, pay ₹25". They copy real brands with lookalike links like `flipkart-xmas-offer.shop`, and the UPI collect-request trick fools people into approving a payment they think will pay them. On a phone, in the rush of the season, these are easy to miss. TinselCheck is for anyone who gets these messages, especially parents and grandparents who forward them to the family group.
+December is when scam messages peak: "Big Christmas Sale", "New Year lucky draw", "free gift card", "your parcel is on hold, pay ₹25". They copy real brands with lookalike links like flipkart-xmas-offer.shop, and more and more carry a QR code that says "scan to receive your gift". A UPI QR code can only send money, never receive it, but many people don't know that, especially parents and grandparents, who often read Hindi more easily than English.
 
 ## What we built
 
-A web app and API. You paste a message or link and get a verdict (Likely scam, Be careful, Looks safe), a 0–100 risk score, every reason in plain words, and what to do next, including how to report it in India (Sanchar Saathi Chakshu, helpline 1930). It checks brand lookalikes, link tricks (shorteners, IP addresses, punycode, cheap domain endings, app downloads, bait words) and message tricks (OTP or PIN requests, pay-to-receive, fake KYC, UPI collect requests, urgency, task jobs). Real brand sites are recognised, so genuine order updates are left alone.
+TinselCheck is a web app and API that gives a second opinion in plain words, in English or Hindi.
+
+- **Message and link check:** a verdict, a 0–100 risk score, every reason, and what to do next, including how to report a scam in India (Sanchar Saathi Chakshu, helpline 1930).
+- **QR code and screenshot check:** it finds the QR code in a photo, decodes it, and shows who really gets paid and how much. In our demo, a "₹5,000 Christmas gift" QR would actually pay ₹499 to a personal UPI ID calling itself Flipkart Rewards.
+- **Scam campaign tracker:** people can report scams. MinHash word fingerprints group reworded copies of the same scam into one campaign, so the app shows which scams are spreading this week and tells you when others have reported the message you're checking.
+- **Hindi:** every verdict, reason and tip switches language with one tap.
+- **Privacy:** messages and images are never stored. Reported scams keep only a masked sample and expire after 30 days.
 
 ## Where AWS fits
 
-TinselCheck is built with AWS Chalice, AWS's open-source Python serverless framework. It runs on your own machine with `chalice local` (as in the demo). `chalice package` turns it into an AWS SAM template with an AWS Lambda function behind Amazon API Gateway, and `chalice deploy` puts it live in one command. The scanner is dependency-free Python, so the Lambda is small and fast, and it logs only verdicts, never people's messages.
+The app is an AWS Chalice app (AWS's open-source Python serverless framework) that runs as one AWS Lambda function behind Amazon API Gateway, with Amazon DynamoDB storing scam campaigns with a 30-day time-to-live. An AWS SAM template defines the function, six API routes, the table and a least-privilege policy, and passes cfn-lint. Locally it runs with `chalice local`. We built and tested everything locally and haven't deployed it to a live AWS account yet.
 
 ## How we tested it
 
-10 automated tests cover the scanner and the API. It also sorts all 28 festive messages in our own hand-written example set (14 scams, 14 real messages). That set is ours, not a public benchmark.
+24 automated tests cover the scanner, the UPI and QR reader (with generated QR screenshots), campaign grouping in memory and in DynamoDB (mocked with moto), the API, and the Lambda handler with API Gateway events. It also sorts all 28 messages in our own hand-written festive example set (14 scams, 14 real messages). That set is ours, not a public benchmark.
 
 ## AI tools used
 

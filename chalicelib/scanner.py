@@ -1,7 +1,7 @@
-"""TinselCheck scanner: scores a festive message or link for scam signs and explains why.
+"""TinselCheck scanner: scores a festive message, link or UPI payment request for scam
+signs and explains every warning in plain English or Hindi.
 
-Everything here is plain Python with no outside packages, so it runs the same on a
-laptop, under `chalice local`, and inside an AWS Lambda function.
+The scanners return warning codes with weights. Text for each code lives in i18n.py.
 """
 
 from __future__ import annotations
@@ -12,48 +12,41 @@ from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 
 from .brands import BRANDS, RISKY_TLDS, SHORTENERS, TWO_LEVEL_SUFFIXES
+from .i18n import t
+from .upi import analyse_upi, find_upi_links
+
+try:  # Public Suffix List snapshot bundled with tldextract, used offline only
+    import tldextract
+
+    _EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+except Exception:  # pragma: no cover - fallback keeps the scanner dependency-free
+    _EXTRACT = None
 
 URL_RE = re.compile(
     r"(?i)\b((?:https?://|www\.)[^\s<>\"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s<>\"']*)?)"
 )
 
-# Words that festive scam links like to carry in the domain or path.
 BAIT_WORDS = (
     "gift", "free", "lucky", "winner", "claim", "reward", "cashback", "bonus", "prize",
     "christmas", "xmas", "santa", "newyear", "new-year", "festive", "offer", "sale",
     "kyc", "verify", "login", "signin", "update", "secure", "account", "refund", "redeem",
 )
 
-# (pattern, weight, plain-English reason). Patterns are matched on lower-case text.
-MESSAGE_SIGNALS: list[tuple[re.Pattern[str], float, str]] = [
-    (re.compile(r"\b(otp|one[- ]time password|upi pin|\bpin\b|cvv|card number|net ?banking password)\b"),
-     3.0, "Asks for an OTP, PIN, CVV or password. No real shop or bank asks for these."),
-    (re.compile(r"\b(kyc|re-?kyc)\b.*\b(update|expire|block|suspend)|\b(update|complete)\b.*\bkyc\b"),
-     2.5, "Says your KYC must be updated or your account will be blocked, a common bank scam."),
-    (re.compile(r"(pay|send|deposit)\s*(only\s*)?(rs\.?|inr|₹)\s*\d+.{0,40}(claim|receive|release|unlock|activate|deliver)"),
-     3.0, "Asks you to pay a small amount to receive a prize, refund or parcel."),
-    (re.compile(r"\b(registration|processing|delivery|customs|handling|activation)\s+(fee|charge)s?\b"),
-     2.0, "Mentions a fee you must pay before you get something."),
-    (re.compile(r"\b(collect request|approve the request|scan (the )?qr|enter (your )?pin to receive)\b"),
-     3.0, "Asks you to approve a UPI request or scan a QR code to receive money. Approving one sends money out."),
-    (re.compile(r"\b(you('| ha)ve won|you are (the )?(lucky )?winner|congratulations.{0,30}(won|selected)|lucky draw|lucky winner)\b"),
-     2.5, "Says you've won a prize or lucky draw you didn't enter."),
-    (re.compile(r"\b(free|win)\b.{0,25}\b(iphone|i-phone|airpods|ps5|smart ?watch|laptop|gold coin|scooter)\b"),
-     2.0, "Promises an expensive free gadget, a classic festive bait."),
-    (re.compile(r"\b(today only|only today|within \d+ ?(hours|hrs|minutes|mins)|expires? (today|tonight|in)|last chance|hurry|act now|immediately|urgent)\b"),
-     1.5, "Pushes you to act fast, so you don't stop to check."),
-    (re.compile(r"\b(account|card|sim|number)\b.{0,30}\b(blocked|suspended|deactivated|will be closed)\b"),
-     2.0, "Threatens that your account, card or SIM will be blocked."),
-    (re.compile(r"\b(work from home|part[- ]time job|earn (rs\.?|₹)?\s*\d+.{0,15}(per|a) (day|hour)|like (youtube )?videos)\b"),
-     2.0, "Offers easy money for simple online tasks, a common task scam."),
-    (re.compile(r"\b(gift ?card|voucher|coupon)\b.{0,40}\b(code|claim|redeem)\b"),
-     1.0, "Talks about claiming a gift card or voucher."),
-    (re.compile(r"\b(secret santa)\b.{0,60}\b(pay|fee|link|register|upi)\b"),
-     1.5, "A Secret Santa that needs payment or sign-up through a link. Real ones are set up by people you know."),
-    (re.compile(r"\b(dear (customer|user|sir|madam)|valued customer)\b"),
-     0.8, "Uses a generic greeting instead of your name."),
-    (re.compile(r"\b(click|tap|open)\b.{0,20}\b(link|below|here)\b"),
-     0.8, "Pushes you to tap a link."),
+MESSAGE_SIGNALS: list[tuple[str, re.Pattern[str], float]] = [
+    ("asks_secret", re.compile(r"\b(otp|one[- ]time password|upi pin|\bpin\b|cvv|card number|net ?banking password)\b"), 3.0),
+    ("fake_kyc", re.compile(r"\b(kyc|re-?kyc)\b.*\b(update|expire|block|suspend)|\b(update|complete)\b.*\bkyc\b"), 2.5),
+    ("pay_to_receive", re.compile(r"(pay|send|deposit)\s*(only\s*)?(rs\.?|inr|₹)\s*\d+.{0,40}(claim|receive|release|unlock|activate|deliver)"), 3.0),
+    ("fee_first", re.compile(r"\b(registration|processing|delivery|customs|handling|activation)\s+(fee|charge)s?\b"), 2.0),
+    ("upi_collect", re.compile(r"\b(collect request|approve the request|scan (the |this )?qr|enter (your )?pin to receive)\b"), 3.0),
+    ("you_won", re.compile(r"\b(you('| ha)ve won|you are (the )?(lucky )?winner|congratulations.{0,30}(won|selected)|lucky draw|lucky winner)\b"), 2.5),
+    ("free_gadget", re.compile(r"\b(free|win)\b.{0,25}\b(iphone|i-phone|airpods|ps5|smart ?watch|laptop|gold coin|scooter)\b"), 2.0),
+    ("urgency", re.compile(r"\b(today only|only today|within \d+ ?(hours|hrs|minutes|mins)|expires? (today|tonight|in)|last chance|hurry|act now|immediately|urgent)\b"), 1.5),
+    ("account_threat", re.compile(r"\b(account|card|sim|number)\b.{0,30}\b(blocked|suspended|deactivated|will be closed)\b"), 2.0),
+    ("task_job", re.compile(r"\b(work from home|part[- ]time job|earn (rs\.?|₹)?\s*\d+.{0,15}(per|a) (day|hour)|like (youtube )?videos)\b"), 2.0),
+    ("gift_card_claim", re.compile(r"\b(gift ?card|voucher|coupon)\b.{0,40}\b(code|claim|redeem)\b"), 1.0),
+    ("secret_santa_pay", re.compile(r"\b(secret santa)\b.{0,60}\b(pay|fee|link|register|upi)\b"), 1.5),
+    ("generic_greeting", re.compile(r"\b(dear (customer|user|sir|madam)|valued customer)\b"), 0.8),
+    ("tap_link", re.compile(r"\b(click|tap|open)\b.{0,20}\b(link|below|here)\b"), 0.8),
 ]
 
 FESTIVE_RE = re.compile(r"\b(christmas|xmas|santa|new ?year|festive|festival|holiday|winter sale|year[- ]end)\b")
@@ -61,9 +54,10 @@ FESTIVE_RE = re.compile(r"\b(christmas|xmas|santa|new ?year|festive|festival|hol
 
 @dataclass
 class Signal:
+    code: str
     weight: float
-    reason: str
-    where: str  # "link" or "message"
+    where: str  # "link", "message", "upi" or "qr"
+    params: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -80,7 +74,12 @@ class LinkReport:
 
 def registrable_domain(host: str) -> str:
     """Return the part of a host name that someone actually registered, e.g. 'amazon.in'."""
-    labels = [p for p in host.lower().strip(".").split(".") if p]
+    host = host.lower().strip(".")
+    if _EXTRACT is not None and not re.fullmatch(r"[\d.]+", host):
+        parts = _EXTRACT(host)
+        if parts.domain and parts.suffix:
+            return f"{parts.domain}.{parts.suffix}"
+    labels = [p for p in host.split(".") if p]
     if len(labels) <= 2:
         return ".".join(labels)
     if ".".join(labels[-2:]) in TWO_LEVEL_SUFFIXES:
@@ -89,8 +88,6 @@ def registrable_domain(host: str) -> str:
 
 
 def _levenshtein(a: str, b: str) -> int:
-    if a == b:
-        return 0
     prev = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         cur = [i]
@@ -107,27 +104,26 @@ def _normalise_label(label: str) -> str:
     return label.translate(_HOMOGLYPHS).replace("rn", "m").replace("vv", "w")
 
 
+def is_brand_domain(host: str, domain: str) -> bool:
+    host = host.lower()
+    return any(domain in real or any(host == d or host.endswith("." + d) for d in real) for real in BRANDS.values())
+
+
 def _brand_signals(host: str, domain: str) -> list[Signal]:
-    signals: list[Signal] = []
+    if is_brand_domain(host, domain):
+        return []
     host_l = host.lower()
-    for brand, real_domains in BRANDS.items():
-        if domain in real_domains or any(host_l == d or host_l.endswith("." + d) for d in real_domains):
-            return []  # it really is the brand's own site
     words = re.split(r"[.\-_]", host_l)
     domain_label = domain.split(".")[0]
     for brand, real_domains in BRANDS.items():
         if len(brand) < 4 and brand not in words:
-            continue  # short names like "sbi" must appear as a whole word
+            continue
         if brand in host_l:
-            signals.append(Signal(4.0, f"Uses the name '{brand}' but isn't on {brand}'s real website "
-                                       f"({real_domains[0]}).", "link"))
-            break
+            return [Signal("brand_on_wrong_site", 4.0, "link", {"brand": brand, "real": real_domains[0]})]
         norm = _normalise_label(domain_label)
         if len(brand) >= 5 and (norm == brand or _levenshtein(norm, brand) == 1 or brand in norm):
-            signals.append(Signal(4.0, f"The address '{domain}' looks like '{brand}' with letters swapped "
-                                       f"or changed, a lookalike trick.", "link"))
-            break
-    return signals
+            return [Signal("lookalike", 4.0, "link", {"domain": domain, "brand": brand})]
+    return []
 
 
 def analyse_link(raw: str) -> LinkReport:
@@ -140,40 +136,36 @@ def analyse_link(raw: str) -> LinkReport:
     add = rep.signals.append
 
     if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host):
-        add(Signal(3.0, "Points to a bare IP address instead of a website name.", "link"))
+        add(Signal("ip_host", 3.0, "link"))
     if "xn--" in host:
-        add(Signal(3.0, "Uses special lookalike characters in the address (punycode).", "link"))
+        add(Signal("punycode", 3.0, "link"))
     if "@" in parts.netloc:
-        add(Signal(3.0, "Has an '@' in the address, which hides the real destination.", "link"))
+        add(Signal("at_sign", 3.0, "link"))
     if domain in SHORTENERS:
-        add(Signal(1.5, f"Is a shortened link ({domain}), so you can't see where it really goes.", "link"))
+        add(Signal("shortener", 1.5, "link", {"domain": domain}))
     tld = host.rsplit(".", 1)[-1] if "." in host else ""
     if tld in RISKY_TLDS:
-        add(Signal(1.5, f"Ends in '.{tld}', a cheap domain ending often used by scam sites.", "link"))
-    sub_count = max(0, host.count(".") - domain.count("."))
-    if sub_count >= 3:
-        add(Signal(1.5, "Has many parts before the real domain, a way to look official.", "link"))
+        add(Signal("risky_tld", 1.5, "link", {"tld": tld}))
+    if max(0, host.count(".") - domain.count(".")) >= 3:
+        add(Signal("many_subdomains", 1.5, "link"))
     if domain.count("-") >= 2:
-        add(Signal(1.0, "Domain is stitched together with several hyphens.", "link"))
+        add(Signal("hyphens", 1.0, "link"))
     if re.search(r"\d{3,}", domain.split(".")[0]):
-        add(Signal(0.8, "Domain name contains a string of numbers.", "link"))
+        add(Signal("digits_in_domain", 0.8, "link"))
     if has_scheme and parts.scheme.lower() == "http":
-        add(Signal(0.8, "Isn't a secure (https) link.", "link"))
+        add(Signal("no_https", 0.8, "link"))
     if len(url) > 100:
-        add(Signal(0.5, "Is unusually long.", "link"))
+        add(Signal("long_url", 0.5, "link"))
 
-    rep.signals.extend(_brand_signals(host, domain))
+    brand = _brand_signals(host, domain)
+    rep.signals.extend(brand)
 
     text = unquote(host + parts.path + "?" + parts.query).lower()
     found = sorted({w for w in BAIT_WORDS if w in text})
-    if found:
-        is_brand_site = not any(s.reason.startswith(("Uses the name", "The address")) for s in rep.signals) and any(
-            domain in d for d in BRANDS.values())
-        if not is_brand_site:
-            weight = min(2.0, 0.6 * len(found))
-            add(Signal(weight, f"Carries bait words in the link: {', '.join(found[:5])}.", "link"))
+    if found and (brand or not is_brand_domain(host, domain)):
+        add(Signal("bait_words", min(2.0, 0.6 * len(found)), "link", {"words": ", ".join(found[:5])}))
     if re.search(r"(?i)\.(apk|exe|scr|bat)(\?|$)", parts.path):
-        add(Signal(3.0, "Downloads an app or program file. Install apps only from the Play Store or App Store.", "link"))
+        add(Signal("app_download", 3.0, "link"))
     return rep
 
 
@@ -181,61 +173,71 @@ def extract_links(text: str) -> list[str]:
     seen: list[str] = []
     for m in URL_RE.finditer(text):
         cand = m.group(1)
-        if "." not in cand or cand.lower().startswith(("e.g", "i.e")):
+        if cand.lower().startswith(("e.g", "i.e")) or re.fullmatch(r"(?i)[\w.]+\.(jpg|png|pdf|txt)", cand):
             continue
-        if re.fullmatch(r"(?i)[\w.]+\.(jpg|png|pdf|txt)", cand):
+        start = m.start(1)
+        if start >= 6 and text[max(0, start - 6):start].lower().endswith("upi://"):
             continue
+        if "@" in text[max(0, start - 1):start + 1]:
+            continue  # part of a UPI ID or email, not a web link
         if cand not in seen:
             seen.append(cand)
     return seen
 
 
-def _risk(points: float) -> int:
+def risk_from_points(points: float) -> int:
     """Turn summed signal points into a 0-100 risk score."""
-    return int(round(100 / (1 + math.exp(-(points - 3.0) / 1.2))))
+    return int(round(100 / (1 + math.exp(-(points - 3.0) / 1.2)))) if points > 0 else 3
 
 
-def analyse(text: str) -> dict:
+def verdict_for(risk: int) -> tuple[str, str]:
+    if risk >= 70:
+        return "scam", "Likely scam"
+    if risk >= 35:
+        return "careful", "Be careful"
+    return "safe", "Looks safe"
+
+
+def _localise(params: dict, lang: str) -> dict:
+    return {k: (t("unknown_amount", lang) if v == "__any__" else v) for k, v in params.items()}
+
+
+def render(signals: list[Signal], points: float, lang: str, extra: dict | None = None) -> dict:
+    risk = risk_from_points(points)
+    level, _ = verdict_for(risk)
+    signals = sorted(signals, key=lambda s: -s.weight)
+    result = {
+        "risk": risk,
+        "level": level,
+        "verdict": t(f"verdict_{level}", lang),
+        "advice": t(f"advice_{level}", lang),
+        "lang": lang,
+        "reasons": [{"code": s.code, "weight": round(s.weight, 1), "where": s.where,
+                     "reason": t(s.code, lang, **_localise(s.params, lang))} for s in signals],
+    }
+    if extra:
+        result.update(extra)
+    return result
+
+
+def analyse(text: str, lang: str = "en") -> dict:
     text = (text or "").strip()
     if not text:
         return {"error": "Paste a message or link to check."}
     lowered = text.lower()
     links = [analyse_link(u) for u in extract_links(text)]
-    message_signals: list[Signal] = []
-    for pattern, weight, reason in MESSAGE_SIGNALS:
-        if pattern.search(lowered):
-            message_signals.append(Signal(weight, reason, "message"))
+    upis = [analyse_upi(u) for u in find_upi_links(text)]
+    message_signals = [Signal(code, w, "message") for code, pat, w in MESSAGE_SIGNALS if pat.search(lowered)]
 
-    worst_link = max((l.score for l in links), default=0.0)
-    msg_points = sum(s.weight for s in message_signals)
-    points = worst_link + msg_points
+    worst = max([l.score for l in links] + [u.score for u in upis] + [0.0])
+    points = worst + sum(s.weight for s in message_signals)
     festive = bool(FESTIVE_RE.search(lowered))
     if festive and points >= 2.0:
         points += 0.5  # festive bait plus other red flags is the season's classic pattern
 
-    risk = _risk(points) if points > 0 else 3
-    if risk >= 70:
-        verdict, advice = "Likely scam", ("Don't tap the link, pay, or share any code. If it claims to be a shop or "
-                                          "bank, open their official app yourself to check. You can report it at "
-                                          "sancharsaathi.gov.in (Chakshu) or call 1930 if money was taken.")
-    elif risk >= 35:
-        verdict, advice = "Be careful", ("Something looks off. Check the offer on the brand's official app or "
-                                         "website instead of using this link.")
-    else:
-        verdict, advice = "Looks safe", ("No common scam signs found. Still, never share an OTP or PIN, and "
-                                         "check big offers on the official app.")
-
-    reasons = [s for l in links for s in l.signals] + message_signals
-    reasons.sort(key=lambda s: -s.weight)
-    return {
-        "risk": risk,
-        "verdict": verdict,
-        "advice": advice,
+    signals = [s for l in links for s in l.signals] + [s for u in upis for s in u.signals] + message_signals
+    return render(signals, points, lang, {
         "festive": festive,
-        "reasons": [{"weight": round(s.weight, 1), "reason": s.reason, "where": s.where} for s in reasons],
-        "links": [
-            {"url": l.url, "domain": l.domain, "risk": _risk(l.score) if l.score else 3,
-             "reasons": [s.reason for s in l.signals]}
-            for l in links
-        ],
-    }
+        "links": [{"url": l.url, "domain": l.domain, "risk": risk_from_points(l.score)} for l in links],
+        "upi": [u.summary() for u in upis],
+    })

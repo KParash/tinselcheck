@@ -4,6 +4,10 @@ from pathlib import Path
 from chalicelib.scanner import analyse, analyse_link, registrable_domain
 
 
+def codes(result):
+    return {r["code"] for r in result["reasons"]}
+
+
 def test_registrable_domain_handles_indian_suffixes():
     assert registrable_domain("www.irctc.co.in") == "irctc.co.in"
     assert registrable_domain("deals.flipkart.com") == "flipkart.com"
@@ -15,17 +19,29 @@ def test_real_brand_site_is_not_flagged():
 
 def test_brand_name_on_other_domain_is_flagged():
     rep = analyse_link("http://flipkart-xmas-offer.shop/claim")
-    assert any("flipkart" in s.reason for s in rep.signals)
+    assert "brand_on_wrong_site" in {s.code for s in rep.signals}
 
 
 def test_lookalike_domain_is_flagged():
-    rep = analyse_link("https://amaz0n-newyear.xyz/reward")
-    assert rep.score >= 4
+    assert analyse_link("https://amaz0n-newyear.xyz/reward").score >= 4
 
 
 def test_upi_collect_trick_is_likely_scam():
     res = analyse("You are the lucky winner! Approve the collect request and enter your PIN to receive Rs 5000.")
-    assert res["verdict"] == "Likely scam"
+    assert res["level"] == "scam" and "upi_collect" in codes(res)
+
+
+def test_upi_link_inside_message_is_read():
+    res = analyse("Get your refund: upi://pay?pa=9876543210@ybl&pn=Amazon%20Refund&am=1")
+    assert res["level"] == "scam"
+    assert res["upi"][0]["payee_vpa"] == "9876543210@ybl"
+    assert res["links"] == []  # the UPI ID is not mistaken for a web link
+
+
+def test_hindi_explanations():
+    res = analyse("Your SBI account will be blocked today. Update KYC: http://sbi-kyc-update.online", "hi")
+    assert res["verdict"] == "संभावित धोखा"
+    assert any("KYC" in r["reason"] for r in res["reasons"])
 
 
 def test_empty_input_gives_error():

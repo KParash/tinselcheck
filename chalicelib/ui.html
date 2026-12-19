@@ -5,67 +5,135 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TinselCheck: is this festive offer a scam?</title>
 <style>
-  :root { --bg:#0f1b2d; --card:#16263f; --ink:#eef3fb; --muted:#9fb0c8; --red:#ff6b6b; --amber:#ffc857; --green:#5bd68a; --accent:#7cc4ff; }
+  :root { --bg:#0f1b2d; --card:#16263f; --ink:#eef3fb; --muted:#9fb0c8; --red:#ff6b6b; --amber:#ffc857; --green:#5bd68a; --accent:#7cc4ff; --line:#2c4366; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:760px; margin:0 auto; padding:32px 20px 60px; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:800px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
   h1 { font-size:2rem; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 24px; }
-  textarea { width:100%; min-height:140px; border-radius:12px; border:1px solid #2c4366; background:var(--card); color:var(--ink); padding:14px; font-size:1rem; resize:vertical; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 20px; }
-  button { border:0; border-radius:10px; padding:10px 16px; font-size:0.95rem; cursor:pointer; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .lang button { background:#22385b; color:var(--ink); border:0; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  .lang button.on { background:var(--accent); color:#06223d; font-weight:600; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  .tabs button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:8px 14px; cursor:pointer; font-size:.95rem; }
+  .tabs button.on { color:var(--ink); border-color:var(--accent); background:#1b3354; }
+  textarea { width:100%; min-height:130px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:14px; font-size:1rem; resize:vertical; }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:28px; text-align:center; color:var(--muted); background:var(--card); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 18px; }
+  button.primary, button.ghost { border:0; border-radius:10px; padding:10px 16px; font-size:.95rem; cursor:pointer; }
   .primary { background:var(--accent); color:#06223d; font-weight:600; }
   .ghost { background:#22385b; color:var(--ink); }
-  .card { background:var(--card); border-radius:14px; padding:20px; border:1px solid #2c4366; }
+  .card { background:var(--card); border-radius:14px; padding:20px; border:1px solid var(--line); margin-bottom:14px; }
   .verdict { font-size:1.5rem; font-weight:700; margin:0 0 8px; }
   .meter { height:12px; background:#0b1524; border-radius:8px; overflow:hidden; margin:10px 0 16px; }
   .fill { height:100%; width:0; transition:width .5s; }
   ul { padding-left:20px; } li { margin:6px 0; }
-  .tag { font-size:.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-left:6px; }
-  .advice { color:var(--muted); }
+  .tag { font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-left:6px; }
+  .advice, .muted { color:var(--muted); }
+  .pay { border-left:4px solid var(--red); padding:10px 14px; background:#2a1d2a; border-radius:8px; margin:0 0 14px; }
+  .camp { display:flex; justify-content:space-between; gap:12px; }
+  .count { font-size:1.6rem; font-weight:700; color:var(--amber); white-space:nowrap; }
+  .hidden { display:none; }
   footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>❄ TinselCheck</h1>
-  <p class="sub">Got a Christmas sale, New Year gift or "you've won" message? Paste it here to see if it's a scam, and why.</p>
-  <textarea id="text" placeholder="Paste the message or link you received..."></textarea>
-  <div class="row">
-    <button class="primary" id="go">Check it</button>
-    <button class="ghost" data-sample="0">Try: fake Christmas sale</button>
-    <button class="ghost" data-sample="1">Try: UPI gift trick</button>
-    <button class="ghost" data-sample="2">Try: real order update</button>
+  <header>
+    <div><h1>❄ TinselCheck</h1>
+      <p class="sub" data-i18n="sub">Got a Christmas sale, New Year gift or "you've won" message? Check it here before you tap, pay or scan.</p></div>
+    <div class="lang"><button data-lang="en" class="on">EN</button> <button data-lang="hi">हिंदी</button></div>
+  </header>
+  <div class="tabs">
+    <button data-tab="text" class="on" data-i18n="tab_text">Message or link</button>
+    <button data-tab="qr" data-i18n="tab_qr">QR code or screenshot</button>
+    <button data-tab="trend" data-i18n="tab_trend">Scams spreading this week</button>
   </div>
+
+  <section id="tab-text">
+    <textarea id="text" placeholder="Paste the message or link you received..."></textarea>
+    <div class="row">
+      <button class="primary" id="go" data-i18n="check">Check it</button>
+      <button class="ghost" data-sample="0" data-i18n="s0">Try: fake Christmas sale</button>
+      <button class="ghost" data-sample="1" data-i18n="s1">Try: UPI gift trick</button>
+      <button class="ghost" data-sample="2" data-i18n="s2">Try: real order update</button>
+    </div>
+  </section>
+
+  <section id="tab-qr" class="hidden">
+    <label class="drop" for="file"><span data-i18n="drop">Choose a photo or screenshot with a QR code. It's checked and never saved.</span><br><br>
+      <input type="file" id="file" accept="image/*"></label>
+    <div class="row"><button class="primary" id="goimg" data-i18n="check_qr">Check the QR code</button></div>
+  </section>
+
+  <section id="tab-trend" class="hidden"><div id="trend"></div></section>
+
   <div id="out"></div>
-  <footer>Runs on AWS Chalice (AWS Lambda + Amazon API Gateway). Your message is checked and not stored.</footer>
+  <footer data-i18n="foot">Runs on AWS Lambda, Amazon API Gateway and Amazon DynamoDB. Messages and images are checked and not stored. Only reported scams are kept, with numbers and IDs hidden.</footer>
 </main>
 <script>
+const L = {
+  en: { report:"Report this scam", reported:"Thanks. Reports so far for this scam: ", seen:"Reported by others: ", times:" times", none:"No scams reported in the last 7 days yet.", reports:"reports", pay_head:"Scanning this pays money OUT:", to:"to", amount:"Amount", any:"any amount" },
+  hi: { sub:"क्रिसमस सेल, नए साल का गिफ़्ट या 'आप जीत गए' वाला मैसेज मिला? टैप, भुगतान या स्कैन करने से पहले यहाँ जाँचें।", tab_text:"मैसेज या लिंक", tab_qr:"QR कोड या स्क्रीनशॉट", tab_trend:"इस हफ़्ते फैल रहे धोखे", ph:"जो मैसेज या लिंक मिला है, उसे यहाँ पेस्ट करें...", check:"जाँचें", s0:"उदाहरण: नकली क्रिसमस सेल", s1:"उदाहरण: UPI गिफ़्ट चाल", s2:"उदाहरण: असली ऑर्डर अपडेट", drop:"QR कोड वाली फ़ोटो या स्क्रीनशॉट चुनें। इसे जाँचा जाता है, सहेजा नहीं जाता।", check_qr:"QR कोड जाँचें", foot:"AWS Lambda, Amazon API Gateway और Amazon DynamoDB पर चलता है। मैसेज और फ़ोटो सहेजे नहीं जाते। सिर्फ़ शिकायत किए गए धोखे रखे जाते हैं, नंबर और ID छिपाकर।",
+        report:"इस धोखे की शिकायत करें", reported:"धन्यवाद। इस धोखे की अब तक की शिकायतें: ", seen:"दूसरों ने भी शिकायत की: ", times:" बार", none:"पिछले 7 दिनों में अभी तक कोई शिकायत नहीं।", reports:"शिकायतें", pay_head:"इसे स्कैन करने से पैसे आपके खाते से जाएँगे:", to:"को", amount:"रकम", any:"कोई भी रकम" }
+};
+let lang = "en", lastText = "";
+const en = {};
+document.querySelectorAll("[data-i18n]").forEach(e => en[e.dataset.i18n] = e.textContent);
+const tr = k => (L[lang] && L[lang][k]) || L.en[k] || en[k] || k;
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = lang === "en" ? en[e.dataset.i18n] : (L.hi[e.dataset.i18n] || en[e.dataset.i18n]));
+  $("text").placeholder = lang === "en" ? "Paste the message or link you received..." : L.hi.ph;
+  document.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+}
 const samples = [
   "Merry Christmas! Flipkart Big Xmas Sale: iPhone 16 at Rs 999 only today. Claim now: http://flipkart-xmas-offer.shop/claim?gift=iphone",
   "Congratulations! You are the lucky winner of a Santa gift of Rs 5,000. Approve the collect request on your UPI app and enter your PIN to receive it.",
   "Your Amazon order #402-1234567 has shipped and will arrive on 22 Dec. Track it at https://www.amazon.in/your-orders"
 ];
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { lang = b.dataset.lang; applyLang(); if (lastText) check(); });
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  ["text","qr","trend"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  $("out").innerHTML = ""; if (b.dataset.tab === "trend") loadTrend();
+});
 document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => { $("text").value = samples[+b.dataset.sample]; check(); });
-$("go").onclick = check;
-function esc(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+$("go").onclick = check; $("goimg").onclick = checkImage;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: {"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json(); if (!r.ok) throw new Error(d.Message || "Something went wrong"); return d;
+}
+function show(d, canReport) {
+  if (d.error) { $("out").innerHTML = `<div class="card">${esc(d.error)}</div>`; return; }
+  const color = d.risk >= 70 ? "var(--red)" : d.risk >= 35 ? "var(--amber)" : "var(--green)";
+  const pay = (d.upi || []).map(u => `<div class="pay"><strong>${tr("pay_head")}</strong> ${tr("amount")}: <strong>${u.amount ? "₹" + esc(u.amount) : tr("any")}</strong> ${tr("to")} <strong>${esc(u.payee_name || "")} ${esc(u.payee_vpa)}</strong></div>`).join("");
+  const reasons = d.reasons.length ? d.reasons.map(x => `<li>${esc(x.reason)}<span class="tag">${x.where}</span></li>`).join("") : `<li>${esc(d.advice)}</li>`;
+  const camp = d.campaign ? `<p class="muted">${tr("seen")}<strong>${d.campaign.reports}</strong>${tr("times")}</p>` : "";
+  const rep = canReport && d.risk >= 35 ? `<div class="row"><button class="ghost" id="rep">${tr("report")}</button></div><p id="repmsg" class="muted"></p>` : "";
+  $("out").innerHTML = `<div class="card"><p class="verdict" style="color:${color}">${esc(d.verdict)} · ${d.risk}/100</p>
+    <div class="meter"><div class="fill" style="background:${color};width:${d.risk}%"></div></div>
+    ${pay}<ul>${reasons}</ul><p class="advice">${esc(d.advice)}</p>${camp}${rep}</div>`;
+  if ($("rep")) $("rep").onclick = async () => { const r = await api("report", {text: lastText}); $("repmsg").textContent = tr("reported") + r.reports; $("rep").disabled = true; };
+}
 async function check() {
-  const text = $("text").value.trim();
-  if (!text) return;
-  $("out").innerHTML = '<div class="card">Checking...</div>';
+  const text = $("text").value.trim(); if (!text) return; lastText = text;
+  try { show(await api("check", {text, lang}), true); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+}
+async function checkImage() {
+  const f = $("file").files[0]; if (!f) return;
+  const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+  try { show(await api("check-image", {image: b64, lang}), false); } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+}
+async function loadTrend() {
   try {
-    const r = await fetch("check", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text}) });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.Message || "Something went wrong");
-    const color = d.risk >= 70 ? "var(--red)" : d.risk >= 35 ? "var(--amber)" : "var(--green)";
-    const reasons = d.reasons.length ? d.reasons.map(x => `<li>${esc(x.reason)}<span class="tag">${x.where}</span></li>`).join("") : "<li>No scam signs found.</li>";
-    $("out").innerHTML = `<div class="card">
-      <p class="verdict" style="color:${color}">${esc(d.verdict)} · ${d.risk}/100</p>
-      <div class="meter"><div class="fill" style="background:${color};width:${d.risk}%"></div></div>
-      <strong>Why</strong><ul>${reasons}</ul>
-      <p class="advice">${esc(d.advice)}</p></div>`;
-  } catch (e) { $("out").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+    const d = await api("campaigns?lang=" + lang);
+    $("trend").innerHTML = d.campaigns.length ? d.campaigns.map(c => `<div class="card camp"><div><div>${esc(c.sample)}</div>
+      <ul>${c.top_reasons.map(r => `<li class="muted">${esc(r)}</li>`).join("")}</ul></div><div class="count">${c.reports}<div class="tag">${tr("reports")}</div></div></div>`).join("")
+      : `<div class="card muted">${tr("none")}</div>`;
+  } catch (e) { $("trend").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 </script>
 </body>

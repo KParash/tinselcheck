@@ -1,1 +1,4 @@
 chalice>=1.31
+zxing-cpp>=2.2
+Pillow>=10
+tldextract>=5
