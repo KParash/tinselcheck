@@ -26,7 +26,7 @@ We had no AWS account during the hackathon, so we haven't deployed it to live AW
 
 ## How we tested it
 
-35 automated tests cover the scanner, the UPI and QR reader, campaign grouping, guardian alerts, warning cards, read-aloud, screenshot text, the daily forecast, the API, and the Lambda handler with API Gateway events. It also sorts all 28 messages in our own hand-written festive example set (14 scams, 14 real messages). That set is ours, not a public benchmark.
+41 automated tests cover the scanner, the UPI and QR reader, campaign grouping, guardian alerts, warning cards, read-aloud, screenshot text, the daily forecast, the API, and the Lambda handler with API Gateway events. It also sorts all 28 messages in our own hand-written festive example set (14 scams, 14 real messages). That set is ours, not a public benchmark.
 
 ## AI tools used
 

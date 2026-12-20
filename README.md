@@ -69,7 +69,7 @@ During the hackathon we had no AWS account to deploy to, so we haven't run it ag
 ## Tests
 
 ```bash
-python -m pytest -q      # 35 tests
+python -m pytest -q      # 41 tests
 python evaluate.py       # runs examples/festive_examples.jsonl
 cfn-lint template.yaml   # checks the SAM template
 ```
@@ -103,7 +103,7 @@ chalicelib/campaigns.py  MinHash campaign grouping (DynamoDB)
 chalicelib/forecast.py   daily forecast (EventBridge, SNS)
 chalicelib/i18n.py       English and Hindi text
 chalicelib/ui.html       the web page
-tests/                   35 tests
+tests/                   41 tests
 ```
 
 ## Limits
